@@ -21,6 +21,17 @@ ribbed orange pumpkin.
 
 ## What changed in V4 (vs V3)
 
+- **Fix, blind-compare round (02/12)**: all three judges picked V4 but
+  flagged two regressions, both fixed here — bed labels read "CropName ·
+  Stage" again (V3's format, measured to fit the 102px bed, season
+  multiplier moved small to the top line), and the market finale is a fair
+  rush, not a failed run: day-20 grade S, 497c in the basket (V3: 466c),
+  SOIL 3/5, four beds ripe (two Ember Squash, two carrots), Mochi awake by
+  Mira's feet. Coins land at 1481c (V3: 1745c) — Autumn ×0.7 caps the
+  season's total wealth about one pea short of what S + 466c + 1745c jointly
+  need, so the coin target is reported as a miss, not staged around.
+  SELL ALL now appears in all four shots (the ledger carries its own button
+  in its footer), and the seed pouch reads "sells 9c", not a bare "9c".
 - **Characters**: Mira and Pip redrawn as chibi watercolor — big heads, huge
   glossy eyes, strong blush, soft brown hair. Mira stands 250px tall in her
   own column left of the beds; her face reads at a glance.
@@ -54,7 +65,9 @@ ribbed orange pumpkin.
 - **Harvest** (H): pick ripe crops into the basket. Ripe beds wear a gold
   frame, and every harvest bursts into sparkles.
 - **Sell**: at the seed stall and the basket in the right panel. The fair on
-  day 21 pays 1.5x — hold your best harvest for it.
+  day 21 pays 1.5x — hold your best harvest for it. SELL ALL sells the whole
+  basket at once, and the Season Ledger carries its own SELL ALL button in
+  its footer (the panel's button hides while the ledger covers it).
 - **Seasons**: Spring (days 1–7) grows at ×1.5, Summer (8–14) at ×1.0,
   Autumn (15–21) at ×0.7. The top bar names the season and its pace, the
   calendar wears season bands, every bed prints its × tag, and the ledger

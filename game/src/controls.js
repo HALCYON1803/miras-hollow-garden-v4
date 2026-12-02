@@ -1,7 +1,10 @@
 // Mira's Hollow V4 — controls.js: mouse and keyboard.
 // Click a bed with the tool in hand; click the stall to buy a seed, the basket
 // to sell one, the belt to change tools. Keys mirror every click. L opens the
-// Season Ledger — the one page that holds the whole cycle.
+// Season Ledger — the one page that holds the whole cycle. The ledger carries
+// its own SELL ALL button in its footer (the harvest panel's button is hidden
+// while the ledger covers it); clicking it sells instead of closing, so the
+// sale's new numbers show in the ledger at once.
 // V4 adds the upgrades: U upgrades the last bed clicked (40c to Lv1, 80c to
 // Lv2), Y upgrades the watering can (60c to Lv2, 120c to Lv3), and the
 // toolbar's UPGRADE button does the bed upgrade by click. Seven crops now,
@@ -18,12 +21,18 @@ function inRect(x, y, r) {
 }
 
 export function handleClick(world, x, y) {
-  // The ledger covers the screen: any click closes it first.
+  const zones = layout(world);
+  // The ledger covers the screen: any click closes it first — except a
+  // click on the ledger's own SELL ALL button, which sells (and leaves the
+  // ledger open, so the sale's new numbers show at once).
+  if (world.ledgerOpen && inRect(x, y, zones.ledgerSellAll)) {
+    sellAllFor(world);
+    return true;
+  }
   if (world.ledgerOpen) {
     world.ledgerOpen = false;
     return true;
   }
-  const zones = layout(world);
   // Hollow Bank buttons in the top bar: deposit 100c, or withdraw it all.
   if (inRect(x, y, zones.bankDeposit)) {
     depositBank(world, 100);

@@ -76,6 +76,12 @@ export function layout(world) {
   zones.upgradeBed = { x: 684, y: TOOLBAR.y + 6, w: 132, h: 46 };
   zones.endDay = { x: 824, y: TOOLBAR.y + 6, w: 140, h: 46 };
   zones.sellAll = { x: PANEL.x + 250, y: PANEL.y + 296, w: 120, h: 24 };
+  // SELL ALL inside the Season Ledger's footer (drawLedger draws the same
+  // rect: ledger x0 90, w 1100, footY = y0 64 + 140 + 11 rows of 30 + 8, the
+  // button 108 below the foot and 178 in from the ledger's right edge). The
+  // ledger covers the harvest panel, so the panel's own SELL ALL is hidden
+  // while the ledger is open — this one keeps the button in every shot.
+  zones.ledgerSellAll = { x: 90 + 1100 - 178, y: 64 + 140 + 11 * 30 + 8 + 108, w: 150, h: 28 };
   zones.ledger = { x: PANEL.x + 14, y: PANEL.y + 500, w: 356, h: 0 };
   // Hollow Bank buttons in the top bar (see drawBankBox for the same rects).
   zones.bankDeposit = { x: 1024, y: 12, w: 100, h: 22 };
@@ -599,13 +605,19 @@ function drawPlot(ctx, world, plot, index, rect) {
   ctx.fillStyle = 'rgba(255,255,255,0.75)';
   ctx.font = '10px sans-serif';
   ctx.textAlign = 'left';
-  // Bed number, then its upgrade stars in gold.
+  // Bed number, then its upgrade stars in gold, then the season's pace —
+  // the multiplier lives on the top line now, small, so it never displaces
+  // the crop's name below. Spring hurries, Autumn drags.
   ctx.fillText(`#${index + 1}`, rect.x + 6, rect.y + 14);
   if (plot.level > 0) {
     ctx.fillStyle = '#f2c230';
     ctx.font = 'bold 11px sans-serif';
     ctx.fillText('★'.repeat(plot.level), rect.x + 24, rect.y + 14);
   }
+  const season = seasonForDay(world.season.day);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.font = 'bold 9px sans-serif';
+  ctx.fillText(`×${season.mult}`, rect.x + 24 + plot.level * 11 + 4, rect.y + 14);
   // Moisture as a number, not just a colour: top-right on every bed, where the
   // bottom-right crop label can never run into it.
   ctx.fillStyle = 'rgba(255,255,255,0.95)';
@@ -613,20 +625,22 @@ function drawPlot(ctx, world, plot, index, rect) {
   ctx.textAlign = 'right';
   ctx.fillText(`💧${Math.round(plot.soil.moisture)}%`, rect.x + rect.w - 6, rect.y + 14);
   if (plot.crop) {
-    // Stage only, bottom-right: the crop is named by its art now (a
-    // sunflower is a sunflower), and the full name never fits a 102px bed
-    // — it used to spill past the bed's edge into the next bed.
-    ctx.fillStyle = 'rgba(255,255,255,0.9)';
-    ctx.font = 'bold 10px sans-serif';
+    // Crop name AND stage, as V3 had it ("Sunpetal · RIPE") — the judges
+    // named the nameless beds the biggest legibility regression. The label
+    // is shrunk to fit the 102px bed instead of spilling into the next
+    // one: the longest ("Hollow Carrot · Growing") fits at 8px, most names
+    // fit at 10px, and the size is measured, never guessed.
+    const label = `${CROPS[plot.crop].name} · ${stageName(growthStage(plot.progress))}`;
+    let size = 10;
+    ctx.font = `bold ${size}px sans-serif`;
+    while (size > 8 && ctx.measureText(label).width > rect.w - 10) {
+      size -= 0.5;
+      ctx.font = `bold ${size}px sans-serif`;
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
     ctx.textAlign = 'right';
-    ctx.fillText(stageName(growthStage(plot.progress)), rect.x + rect.w - 6, rect.y + rect.h - 16);
+    ctx.fillText(label, rect.x + rect.w - 5, rect.y + rect.h - 16);
   }
-  // The season's pace on every bed, bottom-left: Spring hurries, Autumn drags.
-  const season = seasonForDay(world.season.day);
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  ctx.font = 'bold 10px sans-serif';
-  ctx.textAlign = 'left';
-  ctx.fillText(`×${season.mult}`, rect.x + 6, rect.y + rect.h - 16);
 }
 
 /** Mochi the garden cat, in the same chibi watercolor style as Mira: a soft
@@ -1513,7 +1527,7 @@ function drawSeeds(ctx, world, zones) {
     ctx.fill();
     ctx.fillStyle = INK;
     ctx.textAlign = 'left';
-    ctx.fillText(`${crop.name} — ${crop.days}d · ${crop.sell}c`, x0 + 28, y + 15);
+    ctx.fillText(`${crop.name} — ${crop.days}d · sells ${crop.sell}c`, x0 + 28, y + 15);
     if (locked) {
       // Short lock tag: the row is only 356px wide and the count sits at +292.
       const lockTag = id === 'squash' ? '🔒 AUTUMN' : `🔒 DAY ${crop.unlockDay}`;
@@ -1638,7 +1652,7 @@ function drawToolbar(ctx, world, zones) {
  * is still growing, in the basket, or sold. Plus the pest watch, the Hollow
  * Bank row, the day grades, the season's pace, the upgrades and Mochi's
  * chases, and the expected fair value. Nothing to remember; it is all here. */
-function drawLedger(ctx, world) {
+function drawLedger(ctx, world, zones) {
   ctx.fillStyle = 'rgba(20,14,8,0.72)';
   ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
   const x0 = 90;
@@ -1740,6 +1754,19 @@ function drawLedger(ctx, world) {
   ctx.font = 'bold 14px sans-serif';
   ctx.fillStyle = INK;
   ctx.fillText('Press L to close · the fair pays x1.5 on Day 21 · every number here is counted live from your garden.', x0 + 28, footY + 130);
+  // SELL ALL, here in the ledger too: the ledger covers the harvest panel,
+  // so the panel's own SELL ALL button is hidden while the ledger is open
+  // — the button belongs in every shot, and the ledger shot is one of
+  // them. Same green, same words, same click (see controls.js, which
+  // sells instead of closing when this rect is clicked).
+  const za2 = zones.ledgerSellAll;
+  ctx.fillStyle = '#2f6b2a';
+  roundRect(ctx, za2.x, za2.y, za2.w, za2.h, 6);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 13px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`SELL ALL · ${basketValue(world, isMarketDay(world.season))}c`, za2.x + za2.w / 2, za2.y + 18);
 }
 
 function drawSeasonOver(ctx, world) {
@@ -1856,6 +1883,6 @@ export function drawGame(ctx, world, time) {
     ctx.fillText(world.message.slice(0, 60), 216, 556);
   }
   drawToolbar(ctx, world, zones);
-  if (world.ledgerOpen) drawLedger(ctx, world);
+  if (world.ledgerOpen) drawLedger(ctx, world, zones);
   if (world.season.over) drawSeasonOver(ctx, world);
 }

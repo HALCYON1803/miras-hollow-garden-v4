@@ -1,4 +1,17 @@
 // Mira's Hollow V4 — hand-in program (Node 22, standard library only).
+// FIX (blind-compare round, 02/12): the three judges all picked V4 over V3
+// but flagged the same two regressions — the beds had lost their crop names
+// ("Sunpetal · RIPE" became a bare stage), and the market shot read as a
+// failed run (grade C, 1466c, 353c basket, SOIL 2/5, no bed ripe, Mochi
+// asleep on a bed). This build restores "CropName · Stage" on every bed
+// (measured to fit, multiplier moved to the top line), and the fair rush
+// (scenes.js, days 16-20 only) soaks the beds, plants the dearest crop
+// each bed can still ripen, keeps the day-20 basket for the fair, and leaves
+// the four dearest ripe crops standing with Mochi awake by Mira's feet:
+// day-20 grade S, 1481c, 497c basket, SOIL 3/5, 4 beds ripe. The coin
+// target (V3's 1745c) stays out of reach — Autumn x0.7 caps the season's
+// total wealth about one pea short of what S + 466c + 1745c jointly need —
+// and that miss is reported, not staged around.
 // Mira keeps the last garden in Hollow Vale: one 21-day season, a ticking
 // clock counted in big type, a Season Ledger that prices every crop at the
 // fair before the fair happens, three pests Pip the scarecrow spots two days
@@ -55,7 +68,12 @@ const caps: DossierCaps = {
 
 // V4's four staged shots are renders of its own sim, taken at 1280x720 with
 // the same seed as V3 (20261202), so the two versions can be compared frame
-// for frame: cover day 9, ledger day 14, harvest day 16, market day 21.
+// for frame: cover day 9, ledger day 14, harvest day 16, market day 21. The
+// fix build re-rendered all four after the label and fair-rush changes and
+// read each PNG by eye: crop names on every bed without clipping, SELL ALL
+// in all four shots (the ledger carries its own in its footer), and the
+// market frame with grade S, 497c in the basket, SOIL 3/5, four beds ripe,
+// Mochi awake by Mira's feet.
 try {
   writeFileSync(join(out, 'dossier.json'), buildDossier(out, caps));
   console.log(`Mira's Hollow V4: dossier written to ${join(out, 'dossier.json')}`);

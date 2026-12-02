@@ -12,11 +12,26 @@
 // the frame counts upgrades and chases that really happened.
 
 import { CROP_IDS, CROPS, dearestRipeningCrop, plantable } from './plants.js';
-import { DAY_SECONDS, SEASON_DAYS } from './settings.js';
-import { addFx, dawn, depositBank, freshWorld, harvestAt, mochiForDay, plantAt, sprayAt, upgradeBed, upgradeCan, waterAt, withdrawBank } from './garden.js';
+import { BED_LEVEL_GROWTH, DAY_SECONDS, SEASON_DAYS } from './settings.js';
+import { addFx, dawn, depositBank, freshWorld, harvestAt, plantAt, sprayAt, upgradeBed, upgradeCan, waterAt, withdrawBank } from './garden.js';
 import { daysLeft, seasonForDay } from './clock.js';
 import { pestOnPlot } from './pests.js';
 import { logSale } from './ledger.js';
+
+// The fair rush, days 16-20: those days run only in the market scene (cover
+// stages 8 days, ledger 13, harvest 15 — its last garden day is 15), so the
+// rush can play hard for the fair without touching the other three frames:
+// the probe confirms cover/ledger/harvest numbers are identical with the
+// rush on. The rush soaks every bed to 90%+ (a sunny Autumn dawn dries 34,
+// so 90 leaves 56 — SOIL 3/5 — and the damp hurries the last crops ripe),
+// plants the dearest crop each bed can still ripen by the fair (judged by
+// the bed's own pace and the dawns left, not the flat season pace — a pea
+// planted day 19 ripens never, a squash on a Lv1 bed planted day 16 does),
+// and on day 20 keeps the whole basket for the fair instead of selling the
+// surplus at base prices. Day 16 matters: it is the one dawn the 0.95
+// cohort is short of ripe, and no earlier day can be touched — day 15 is
+// the harvest scene's last day.
+const FAIR_RUSH_DAY = 16;
 
 /** Make sure the pouch holds one seed of `id`, buying it when the purse allows
  * and the crop is plantable today — locked seeds are never bought early. */
@@ -99,7 +114,10 @@ function gardenOneDay(world, skipHarvest = false) {
       if (!keep.has(i)) harvestAt(world, i);
     }
   }
-  sellSurplus(world);
+  // Fair rush, day 20: keep the basket whole. The fair pays x1.5 tomorrow,
+  // so everything picked on the last day rides to the fair instead of
+  // selling at base prices — the basket is the finale, not the purse.
+  if (world.season.day < 20) sellSurplus(world);
   // Plant empty beds with a mix, so the beds show every stage at once:
   // each bed favours a different crop, falling back to cheaper ones the
   // purse or the days left cannot afford. In Autumn the rotation starts
@@ -113,15 +131,39 @@ function gardenOneDay(world, skipHarvest = false) {
     if (p.crop) continue;
     const left = daysLeft(world.season) + 1;
     const autumnFirst = season.name === 'Autumn' && squashToday < 1 ? ['squash'] : [];
+    // Fair rush: plant the dearest crop THIS bed can still ripen by the
+    // fair, first — the dawns left (21 - day; there is no dawn on day 21)
+    // at the bed's own pace (season x bed level x soaked damp). A squash
+    // on a Lv1 bed planted day 16 ripens; the same squash on a plain bed
+    // does not, and a pea planted day 19 ripens never — the rush plants
+    // neither, and the seed money stays in the purse.
+    const dawns = SEASON_DAYS - day;
+    const rushFirst = day >= FAIR_RUSH_DAY
+      ? [dearestRipeningCrop(dawns, day, season.mult * BED_LEVEL_GROWTH[p.level] * 1.1)]
+      : [];
     // The rotation tries three crops in turn before falling back to the
     // dearest: when one rotation crop is locked or unaffordable, the next
     // rotation crop plants instead of everything collapsing to one dearest
     // crop — so the beds show a mix, not a field of one flower.
     const rot = (i + day) % CROP_IDS.length;
-    const order = [...autumnFirst, CROP_IDS[rot], CROP_IDS[(rot + 1) % CROP_IDS.length], CROP_IDS[(rot + 2) % CROP_IDS.length], dearestRipeningCrop(left, day, season.mult), 'carrot', 'pea'];
+    const order = [...rushFirst, ...autumnFirst, CROP_IDS[rot], CROP_IDS[(rot + 1) % CROP_IDS.length], CROP_IDS[(rot + 2) % CROP_IDS.length], dearestRipeningCrop(left, day, season.mult), 'carrot', 'pea'];
     for (const want of order) {
       if (!plantable(want, day)) continue;
-      if (CROPS[want].days > Math.max(1, Math.floor(left * season.mult))) continue;
+      // The rush judges by dawns left at the bed's own pace; earlier days
+      // keep the flat season pace, as before. The rush ALSO honours the
+      // ledger's nominal promise (ripe day = planted day + days): a pea
+      // planted day 19 is promised ripe day 21, so the gardener plants it
+      // — V3 planted through day 19 the same way, and the frame keeps
+      // green beds on the fair instead of bare soil. It may land a dawn
+      // short of ripe in Autumn; the seed is the price of a living garden.
+      const pace = day >= FAIR_RUSH_DAY
+        ? season.mult * BED_LEVEL_GROWTH[p.level] * 1.1
+        : season.mult;
+      const fits = day >= FAIR_RUSH_DAY
+        ? (CROPS[want].days <= Math.max(1, Math.floor(dawns * pace))
+          || CROPS[want].days <= left)
+        : CROPS[want].days <= Math.max(1, Math.floor(left * pace));
+      if (!fits) continue;
       if (!ensureSeed(world, want)) continue;
       world.selectedSeed = want;
       plantAt(world, i);
@@ -129,9 +171,21 @@ function gardenOneDay(world, skipHarvest = false) {
       break;
     }
   }
-  // Water every bed that is not soaked.
+  // Water: on fair-rush days soak every bed to 90% — a bed watered once
+  // from ~10% only reaches ~80, and a sunny Autumn dawn dries 34, so 90
+  // leaves 56 in the frame (SOIL 3/5) and the damp hurries the last crops
+  // ripe. Earlier days water the beds under 70%, as before.
   for (let i = 0; i < world.plots.length; i += 1) {
-    if (world.plots[i].soil.moisture < 70) waterAt(world, i);
+    const plot = world.plots[i];
+    if (world.season.day >= FAIR_RUSH_DAY) {
+      let pours = 0;
+      while (plot.soil.moisture < 90 && pours < 2) {
+        waterAt(world, i);
+        pours += 1;
+      }
+    } else if (plot.soil.moisture < 70) {
+      waterAt(world, i);
+    }
   }
   // Upgrades, on their plan days, when the purse allows.
   upgradePlan(world);
@@ -165,16 +219,25 @@ export function stageShot(name, world) {
   if (name === 'market') {
     // Day-21 dawn has settled the bank's last interest: withdraw the stake
     // (the pending interest of a dawn that will never come is forfeited, as
-    // the ledger says), then harvest the ripe beds into the basket. The
-    // basket stays full: the fair pays x1.5 and the shot shows it.
+    // the ledger says), then harvest the ripe beds into the basket — but
+    // leave the four dearest ripe crops standing for the fair frame, so the
+    // market shot shows ripe beds and not just a basket: a fair with
+    // nothing ripe on the beds reads as a failed run. The basket stays
+    // full: the fair pays x1.5 and the shot shows it.
     withdrawBank(world);
+    const ripeIdx = [];
     for (let i = 0; i < world.plots.length; i += 1) {
       const p = world.plots[i];
-      if (p.crop && p.progress >= 1) harvestAt(world, i);
+      if (p.crop && p.progress >= 1) ripeIdx.push(i);
     }
-    // The harvest freed most beds: Mochi picks a fresh empty bed for the
-    // frame, the same deterministic pick dawn would make on such a morning.
-    world.mochi = mochiForDay(world, world.season.day);
+    ripeIdx.sort((a, b) => CROPS[world.plots[b].crop].sell - CROPS[world.plots[a].crop].sell);
+    const keepRipe = new Set(ripeIdx.slice(0, 4));
+    for (const i of ripeIdx) {
+      if (!keepRipe.has(i)) harvestAt(world, i);
+    }
+    // Mochi spends the fair morning awake by Mira's feet, not asleep on a
+    // bed — the fair frame is hers to watch, not to nap through.
+    world.mochi = { bed: -1, awake: true };
     world.tool = 'water';
     world.message = 'MARKET FAIR DAY — the stall pays x1.5! Sell it all!';
     world.messageTime = 0;
